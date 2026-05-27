@@ -1,0 +1,65 @@
+{
+  "$page": 1,
+  "$size": 10,
+  "total": 1,
+  "data": [
+    {
+      "srcAddressCount": 1,
+      "readStatus": 1,
+      "subCategory": [
+        "/Malware/Miner"
+      ],
+      "isChildPlatformData": false,
+      "sourceUser": [],
+      "aggFields": [
+        "destPort",
+        "destAddress",
+        "alarmResults",
+        "XFF",
+        "alarmName",
+        "srcAddress"
+      ],
+      "eventCount": 3,
+      "sourceUrl": [],
+      "baasAlarmUuid": "074007ce361c0ec0c9821e379aa30bd0bf7c7d829e9e99f86b0967d68d975738",
+      "destAddress": [
+        "114.242.248.81"
+      ],
+      "startTime": "2026-05-27 09:55:20",
+      "alarmResultsCount": 1,
+      "threatNameCount": 1,
+      "aggCondition": "df4393c0affbe6aa",
+      "eventId": "6254023788060761850",
+      "destOrgId": "outer",
+      "netId": [
+        "e72c7307-bf0e-11ec-a30e-02424e76011b_1650283127"
+      ],
+      "alarmName": [
+        "Virut family mining callback activity"
+      ],
+      "threatSeverity": "High",
+      "srcAddress": [
+        "10.50.24.60"
+      ],
+      "subCategoryCount": 1,
+      "windowId": "20260527090000-86400sec-957",
+      "isCurrentDay": 1,
+      "srcOrgId": "e72c7307-bf0e-11ec-a30e-02424e76011b_1650283127",
+      "modelName": "AHAPT_Malware",
+      "alarmStatus": "unprocessed",
+      "baas_platform_id": [],
+      "destAddressCount": 1,
+      "addStatus": false,
+      "threatName": [
+        "Virut mining callback"
+      ],
+      "alarmResults": [
+        "OK"
+      ],
+      "endTime": "2026-05-27 10:01:13",
+      "canDisposalTheAlarm": true
+    }
+  ],
+  "$orderBy": "endTime desc"
+}
+
