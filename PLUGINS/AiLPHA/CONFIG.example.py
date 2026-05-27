@@ -42,6 +42,12 @@ AILPHA_CONFIG = {
         "retry_delay_seconds": 5,
         "dry_run": True,
     },
+    "tools": {
+        "max_time_window_minutes": 60,
+        "max_results": 50,
+        "default_page": 1,
+        "allow_status_update": False,
+    },
     "state": {
         "sqlite_path": "Docker/DB/ailpha_connector_state.sqlite3",
     },

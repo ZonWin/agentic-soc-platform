@@ -142,6 +142,9 @@ class AiLPHAClient:
     def query_es_agg(self, **params: Any) -> dict[str, Any]:
         return self._request("GET", "/openapi/v1.0/es-agg-queries", params=params)
 
+    def query_es_histogram(self, **params: Any) -> dict[str, Any]:
+        return self._request("GET", "/openapi/v1.0/es-histograms", params=params)
+
     def query_asset(self, asset_id: str, **params: Any) -> dict[str, Any]:
         return self._request("GET", f"/openapi/v1.0/asset/{asset_id}", params=params)
 
@@ -153,6 +156,15 @@ class AiLPHAClient:
 
     def list_orders(self, **params: Any) -> dict[str, Any]:
         return self._request("GET", "/openapi/v1.0/orders", params=params)
+
+    def search_security_alarms(self, **params: Any) -> dict[str, Any]:
+        return self._request("GET", "/openapi/v1.0/security-alarms", params=params)
+
+    def search_security_events(self, **params: Any) -> dict[str, Any]:
+        return self._request("GET", "/openapi/v1.0/security-events", params=params)
+
+    def search_security_logs(self, **params: Any) -> dict[str, Any]:
+        return self._request("GET", "/openapi/v1.0/security-logs", params=params)
 
     def _request(
         self,
