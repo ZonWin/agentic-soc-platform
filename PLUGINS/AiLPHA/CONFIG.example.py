@@ -1,0 +1,40 @@
+AILPHA_CONFIG = {
+    "base_url": "https://ailpha.example.com",
+    "api_key": "",
+    "verify_ssl": True,
+    "timeout_seconds": 20,
+    "connect_type": "ALL",
+    "cascade_org_id": "",
+    "mock": {
+        "fixture_list_path": "tests/fixtures/ailpha_merge_alarm_list.json",
+        "fixture_detail_path": "tests/fixtures/ailpha_merge_alarm_detail.json",
+    },
+    "polling": {
+        "enabled": True,
+        "interval_seconds": 300,
+        "lookback_minutes": 10,
+        "max_alerts_per_run": 50,
+        "page_size": 50,
+        "order_by": "endTime desc",
+        "severities": ["High", "Medium"],
+        "statuses": ["unprocessed"],
+        "condition": "",
+        "dry_run": True,
+    },
+    "publish": {
+        "stream_name": "AiLPHA-Merge-Alarm",
+        "enabled": True,
+    },
+    "writeback": {
+        "enabled": False,
+        "status_update_enabled": False,
+        "alarm_source": "ASP-AI",
+        "detail_url_template": "https://asp.example.com/cases/{case_id}",
+        "note_prefix": "[ASP AI-assisted triage]",
+        "max_note_length": 3000,
+        "dry_run": True,
+    },
+    "state": {
+        "sqlite_path": "Docker/DB/ailpha_connector_state.sqlite3",
+    },
+}
