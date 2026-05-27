@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from datetime import datetime
 from typing import Any
 from urllib.parse import urljoin
 
@@ -20,6 +21,8 @@ class AiLPHAClient:
         session: Any | None = None,
         fixture_list_path: str | Path | None = None,
         fixture_detail_path: str | Path | None = None,
+        sample_capture_enabled: bool = False,
+        sample_capture_dir: str | Path | None = None,
         dry_run: bool = False,
     ):
         self.base_url = base_url.rstrip("/") + "/" if base_url else ""
@@ -31,12 +34,15 @@ class AiLPHAClient:
         self.session = session
         self.fixture_list_path = Path(fixture_list_path) if fixture_list_path else None
         self.fixture_detail_path = Path(fixture_detail_path) if fixture_detail_path else None
+        self.sample_capture_enabled = sample_capture_enabled
+        self.sample_capture_dir = Path(sample_capture_dir) if sample_capture_dir else None
         self.dry_run = dry_run
 
     @classmethod
     def from_config(cls, config: dict[str, Any]) -> "AiLPHAClient":
         mock_config = config.get("mock", {})
         polling_config = config.get("polling", {})
+        sample_capture_config = config.get("sample_capture", {})
         return cls(
             base_url=config.get("base_url", ""),
             api_key=config.get("api_key", ""),
@@ -46,6 +52,8 @@ class AiLPHAClient:
             cascade_org_id=config.get("cascade_org_id", ""),
             fixture_list_path=mock_config.get("fixture_list_path"),
             fixture_detail_path=mock_config.get("fixture_detail_path"),
+            sample_capture_enabled=sample_capture_config.get("enabled", False),
+            sample_capture_dir=sample_capture_config.get("directory"),
             dry_run=polling_config.get("dry_run", False),
         )
 
@@ -79,7 +87,17 @@ class AiLPHAClient:
         if org_id:
             params["cascadeOrgId"] = org_id
 
-        return self._request("GET", "/openapi/v2.0/merge-alarms", params=params)
+        payload = self._request("GET", "/openapi/v2.0/merge-alarms", params=params)
+        self._capture_response(
+            name=f"merge_alarms_list_page_{page}",
+            payload=payload,
+            metadata={
+                "method": "GET",
+                "path": "/openapi/v2.0/merge-alarms",
+                "params": self._redact_sensitive(params),
+            },
+        )
+        return payload
 
     def get_merge_alarm_detail(
         self,
@@ -97,7 +115,17 @@ class AiLPHAClient:
         if source_alert_id:
             params["baasAlarmUuid"] = source_alert_id
 
-        return self._request("GET", "/openapi/v1.0/merge-alarm/detail", params=params)
+        payload = self._request("GET", "/openapi/v1.0/merge-alarm/detail", params=params)
+        self._capture_response(
+            name=f"merge_alarm_detail_{source_alert_id or agg_condition}",
+            payload=payload,
+            metadata={
+                "method": "GET",
+                "path": "/openapi/v1.0/merge-alarm/detail",
+                "params": self._redact_sensitive(params),
+            },
+        )
+        return payload
 
     def update_merge_alarm_status(self, payload: dict[str, Any]) -> dict[str, Any]:
         if self.dry_run:
@@ -163,3 +191,27 @@ class AiLPHAClient:
     def _load_fixture(path: Path) -> dict[str, Any]:
         with path.open("r", encoding="utf-8") as fixture_file:
             return json.load(fixture_file)
+
+    def _capture_response(self, name: str, payload: dict[str, Any], metadata: dict[str, Any]) -> None:
+        if not self.sample_capture_enabled or not self.sample_capture_dir:
+            return
+
+        self.sample_capture_dir.mkdir(parents=True, exist_ok=True)
+        timestamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+        safe_name = "".join(char if char.isalnum() or char in {"-", "_"} else "_" for char in name)
+        target_path = self.sample_capture_dir / f"{timestamp}-{safe_name}.json"
+        target_payload = {
+            "captured_at": datetime.now().astimezone().isoformat(),
+            "metadata": metadata,
+            "response": payload,
+        }
+        with target_path.open("w", encoding="utf-8") as sample_file:
+            json.dump(target_payload, sample_file, ensure_ascii=False, indent=2)
+
+    @staticmethod
+    def _redact_sensitive(data: dict[str, Any]) -> dict[str, Any]:
+        redacted = dict(data)
+        for key in list(redacted):
+            if key.lower() in {"apikey", "api_key", "token", "authorization"}:
+                redacted[key] = "***REDACTED***"
+        return redacted

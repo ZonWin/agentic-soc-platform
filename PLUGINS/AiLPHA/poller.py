@@ -25,6 +25,10 @@ TIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 DEFAULT_STREAM_NAME = "AiLPHA-Merge-Alarm"
 
 
+class PreflightError(RuntimeError):
+    """Raised when the poller config violates read-only production safety checks."""
+
+
 class NullStateStore:
     """No-op state store used when poller runs in dry-run mode."""
 
@@ -199,6 +203,23 @@ def main(argv: list[str] | None = None) -> int:
 
     config = load_config(args.config)
     _apply_cli_overrides(config, args)
+    try:
+        preflight_warnings = run_preflight(config, dry_run_override=args.dry_run)
+    except PreflightError as exc:
+        if args.json:
+            print(json.dumps({"success": False, "error": str(exc)}, ensure_ascii=False, indent=2))
+        else:
+            logging.error("AiLPHA preflight failed: %s", exc)
+        return 2
+    for warning in preflight_warnings:
+        logging.warning("AiLPHA preflight warning: %s", warning)
+
+    if args.preflight_only:
+        if args.json:
+            print(json.dumps({"success": True, "warnings": preflight_warnings}, ensure_ascii=False, indent=2))
+        else:
+            logging.info("AiLPHA preflight passed.")
+        return 0
 
     if not config.get("polling", {}).get("enabled", True):
         logging.warning("AiLPHA polling is disabled by config; exiting.")
@@ -233,6 +254,7 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--no-dry-run", dest="dry_run", action="store_false", help="Force real publish mode.")
     parser.add_argument("--fixture-list", help="Override mock.fixture_list_path.")
     parser.add_argument("--fixture-detail", help="Override mock.fixture_detail_path.")
+    parser.add_argument("--save-samples-dir", help="Enable response sample capture and write samples under this directory.")
     parser.add_argument("--state-path", help="Override state.sqlite_path.")
     parser.add_argument("--stream-name", help="Override publish.stream_name.")
     parser.add_argument("--lookback-minutes", type=int, help="Override polling.lookback_minutes.")
@@ -241,6 +263,7 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--start-time", help="Override poll window start time, e.g. 2026-05-27 10:00:00.")
     parser.add_argument("--end-time", help="Override poll window end time, e.g. 2026-05-27 10:10:00.")
     parser.add_argument("--json", action="store_true", help="Print the run summary as JSON.")
+    parser.add_argument("--preflight-only", action="store_true", help="Validate read-only production safety checks and exit.")
     parser.add_argument("--log-level", default="INFO", help="Python logging level.")
     parser.set_defaults(dry_run=None)
     return parser.parse_args(argv)
@@ -248,6 +271,7 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
 
 def _apply_cli_overrides(config: dict[str, Any], args: argparse.Namespace) -> None:
     mock_config = config.setdefault("mock", {})
+    sample_capture_config = config.setdefault("sample_capture", {})
     polling_config = config.setdefault("polling", {})
     publish_config = config.setdefault("publish", {})
     state_config = config.setdefault("state", {})
@@ -256,6 +280,9 @@ def _apply_cli_overrides(config: dict[str, Any], args: argparse.Namespace) -> No
         mock_config["fixture_list_path"] = _resolve_project_path(args.fixture_list)
     if args.fixture_detail:
         mock_config["fixture_detail_path"] = _resolve_project_path(args.fixture_detail)
+    if args.save_samples_dir:
+        sample_capture_config["enabled"] = True
+        sample_capture_config["directory"] = _resolve_project_path(args.save_samples_dir)
     if args.state_path:
         state_config["sqlite_path"] = _resolve_project_path(args.state_path)
     if args.stream_name:
@@ -295,6 +322,43 @@ def _default_config_path() -> Path:
     return Path(__file__).with_name("CONFIG.example.py")
 
 
+def run_preflight(config: dict[str, Any], dry_run_override: bool | None = None) -> list[str]:
+    safety_config = config.get("production_safety", {})
+    if not safety_config.get("enabled", True):
+        return []
+
+    errors: list[str] = []
+    warnings: list[str] = []
+    polling_config = config.get("polling", {})
+    writeback_config = config.get("writeback", {})
+
+    if safety_config.get("require_writeback_disabled", True) and writeback_config.get("enabled", False):
+        errors.append("writeback.enabled must be false for read-only production trial.")
+
+    if safety_config.get("require_status_update_disabled", True) and writeback_config.get("status_update_enabled", False):
+        errors.append("writeback.status_update_enabled must be false for read-only production trial.")
+
+    if not _is_fixture_mode(config):
+        base_url = str(config.get("base_url") or "").strip()
+        api_key = str(config.get("api_key") or "").strip()
+        if not base_url or "example.com" in base_url:
+            errors.append("base_url must be configured for real AiLPHA API mode.")
+        if not api_key:
+            errors.append("api_key must be configured for real AiLPHA API mode.")
+
+        max_alerts = int(polling_config.get("max_alerts_per_run", 50))
+        max_limit = int(safety_config.get("max_alerts_per_run_limit", 10))
+        if max_alerts > max_limit:
+            errors.append(f"polling.max_alerts_per_run must be <= {max_limit} for production read-only trial.")
+
+        if not _effective_dry_run(config, dry_run_override):
+            warnings.append("poller is not in dry-run mode; this may publish to Redis/ASP but still must not write back to AiLPHA.")
+
+    if errors:
+        raise PreflightError("; ".join(errors))
+    return warnings
+
+
 def _load_python_config(path: Path) -> dict[str, Any]:
     if not path.exists():
         raise FileNotFoundError(f"AiLPHA config file does not exist: {path}")
@@ -327,6 +391,7 @@ def _apply_env_overrides(config: dict[str, Any]) -> None:
     polling_config = config.setdefault("polling", {})
     publish_config = config.setdefault("publish", {})
     mock_config = config.setdefault("mock", {})
+    sample_capture_config = config.setdefault("sample_capture", {})
 
     if os.getenv("AILPHA_DRY_RUN") is not None:
         polling_config["dry_run"] = _parse_bool(os.environ["AILPHA_DRY_RUN"])
@@ -336,22 +401,34 @@ def _apply_env_overrides(config: dict[str, Any]) -> None:
         mock_config["fixture_list_path"] = os.environ["AILPHA_FIXTURE_LIST_PATH"]
     if os.getenv("AILPHA_FIXTURE_DETAIL_PATH"):
         mock_config["fixture_detail_path"] = os.environ["AILPHA_FIXTURE_DETAIL_PATH"]
+    if os.getenv("AILPHA_SAMPLE_CAPTURE_ENABLED") is not None:
+        sample_capture_config["enabled"] = _parse_bool(os.environ["AILPHA_SAMPLE_CAPTURE_ENABLED"])
+    if os.getenv("AILPHA_SAMPLE_CAPTURE_DIR"):
+        sample_capture_config["directory"] = os.environ["AILPHA_SAMPLE_CAPTURE_DIR"]
 
 
 def _normalize_config_paths(config: dict[str, Any]) -> None:
     mock_config = config.setdefault("mock", {})
+    sample_capture_config = config.setdefault("sample_capture", {})
     state_config = config.setdefault("state", {})
     for key in ("fixture_list_path", "fixture_detail_path"):
         if mock_config.get(key):
             mock_config[key] = _resolve_project_path(mock_config[key])
     if state_config.get("sqlite_path"):
         state_config["sqlite_path"] = _resolve_project_path(state_config["sqlite_path"])
+    if sample_capture_config.get("directory"):
+        sample_capture_config["directory"] = _resolve_project_path(sample_capture_config["directory"])
 
 
 def _effective_dry_run(config: dict[str, Any], override: bool | None) -> bool:
     if override is not None:
         return override
     return bool(config.get("polling", {}).get("dry_run", True))
+
+
+def _is_fixture_mode(config: dict[str, Any]) -> bool:
+    mock_config = config.get("mock", {})
+    return bool(mock_config.get("fixture_list_path") or mock_config.get("fixture_detail_path"))
 
 
 def _resolve_project_path(path: str | Path) -> Path:

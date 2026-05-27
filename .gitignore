@@ -184,6 +184,7 @@ Docker/huggingface/bge-reranker-v2-m3/*
 Docker/mcp_uuid
 PLAYBOOKS/Debug_*
 DATA/Debug_*/
+DATA/ailpha_samples/
 
 .claude/*.local.*
 .gemini/*.local.*

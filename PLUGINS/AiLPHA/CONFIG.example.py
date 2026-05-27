@@ -9,6 +9,10 @@ AILPHA_CONFIG = {
         "fixture_list_path": "tests/fixtures/ailpha_merge_alarm_list.json",
         "fixture_detail_path": "tests/fixtures/ailpha_merge_alarm_detail.json",
     },
+    "sample_capture": {
+        "enabled": False,
+        "directory": "DATA/ailpha_samples",
+    },
     "polling": {
         "enabled": True,
         "interval_seconds": 300,
@@ -38,5 +42,11 @@ AILPHA_CONFIG = {
     },
     "state": {
         "sqlite_path": "Docker/DB/ailpha_connector_state.sqlite3",
+    },
+    "production_safety": {
+        "enabled": True,
+        "max_alerts_per_run_limit": 10,
+        "require_writeback_disabled": True,
+        "require_status_update_disabled": True,
     },
 }
