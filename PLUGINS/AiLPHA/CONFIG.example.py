@@ -19,6 +19,8 @@ AILPHA_CONFIG = {
         "severities": ["High", "Medium"],
         "statuses": ["unprocessed"],
         "condition": "",
+        "retry_attempts": 0,
+        "retry_delay_seconds": 5,
         "dry_run": True,
     },
     "publish": {
