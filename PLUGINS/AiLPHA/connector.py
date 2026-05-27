@@ -3,13 +3,21 @@ from __future__ import annotations
 from typing import Any
 
 from PLUGINS.AlertConnector.base import BaseAlertConnector
-from PLUGINS.AlertConnector.models import NormalizedAlert, PollWindow, SourceAlertRef
+from PLUGINS.AlertConnector.models import (
+    AnalysisWriteback,
+    NormalizedAlert,
+    PollWindow,
+    SourceAlertRef,
+    StatusUpdateRequest,
+    WritebackResult,
+)
 from PLUGINS.AiLPHA.client import AiLPHAClient
 from PLUGINS.AiLPHA.mapper import (
     extract_list_items,
     map_detail_to_normalized_alert,
     map_list_item_to_ref,
 )
+from PLUGINS.AiLPHA.writer import AiLPHAWriter
 
 
 class AiLPHAConnector(BaseAlertConnector):
@@ -21,6 +29,7 @@ class AiLPHAConnector(BaseAlertConnector):
     def __init__(self, client: AiLPHAClient, config: dict[str, Any] | None = None):
         self.client = client
         self.config = config or {}
+        self.writer = AiLPHAWriter(client=client, config=self.config)
 
     def list_alerts(self, window: PollWindow) -> list[SourceAlertRef]:
         polling_config = self.config.get("polling", {})
@@ -77,6 +86,12 @@ class AiLPHAConnector(BaseAlertConnector):
 
     def normalize_alert(self, detail: dict[str, Any]) -> NormalizedAlert:
         return map_detail_to_normalized_alert(detail, self.connector_name)
+
+    def write_analysis_note(self, result: AnalysisWriteback) -> WritebackResult:
+        return self.writer.write_analysis_note(result)
+
+    def update_alert_status(self, request: StatusUpdateRequest) -> WritebackResult:
+        return self.writer.update_alert_status(request)
 
 
 def _required_ref_value(ref: SourceAlertRef, field_name: str) -> str:

@@ -41,6 +41,8 @@ AILPHA_CONFIG = {
         "detail_url_template": "https://asp.example.com/cases/{case_id}",
         "note_prefix": "[ASP AI-assisted triage]",
         "max_note_length": 3000,
+        "retry_attempts": 0,
+        "retry_delay_seconds": 5,
         "dry_run": True,
     },
     "state": {
